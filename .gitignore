@@ -1,0 +1,25 @@
+__pycache__/
+*.py[cod]
+.venv/
+data/
+*.db
+*.db-shm
+*.db-wal
+.DS_Store
+*.sqlite
+*.sqlite3
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+
+# Tooling and editors
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.idea/
+.vscode/
+*.swp

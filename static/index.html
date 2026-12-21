@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#173f35">
+  <meta name="description" content="A private, supportive food journal for life with type 2 diabetes.">
+  <title>Good Plate — Your day, one bite at a time</title>
+  <link rel="stylesheet" href="/static/styles.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Good Plate home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 40 40" role="img">
+          <circle cx="20" cy="20" r="17" fill="none" stroke="currentColor" stroke-width="2"/>
+          <path d="M12 21c3 5 12 6 17 0M14 15c2-2 5-2 7 0M23 14c2-1 4-1 5 1" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+      </span>
+      <span>Good Plate</span>
+    </a>
+    <span class="privacy-pill"><span aria-hidden="true">●</span> Private food journal</span>
+  </header>
+
+  <main>
+    <section class="hero" aria-labelledby="page-title">
+      <p class="eyebrow">A GENTLE CHECK-IN FOR TYPE 2 DIABETES</p>
+      <h1 id="page-title">Your day, one bite<br>at a time.</h1>
+      <p class="hero-copy">Write down what you ate, then get a supportive, practical take on how the day came together. No food shame—just a clearer next step.</p>
+    </section>
+
+    <div class="layout">
+      <section class="card journal-card" aria-labelledby="journal-heading">
+        <div class="day-toolbar">
+          <div>
+            <p class="section-kicker">YOUR FOOD LOG</p>
+            <h2 id="journal-heading">What did you eat?</h2>
+          </div>
+          <div class="date-controls">
+            <button class="icon-button" id="previous-day" type="button" aria-label="Previous day">←</button>
+            <label class="date-field">
+              <span class="sr-only">Food log date</span>
+              <input id="date-picker" type="date" required>
+            </label>
+            <button class="icon-button" id="next-day" type="button" aria-label="Next day">→</button>
+            <button class="text-button" id="today-button" type="button">Today</button>
+          </div>
+        </div>
+
+        <div class="day-meta">
+          <p id="day-label" aria-live="polite"></p>
+          <span class="status-badge neutral" id="day-status">Loading…</span>
+        </div>
+
+        <form id="entry-form" class="entry-form">
+          <div class="form-grid">
+            <label>
+              <span>Time</span>
+              <input id="entry-time" name="time" type="time" required>
+            </label>
+            <label>
+              <span>Meal</span>
+              <select id="entry-meal" name="meal" required>
+                <option value="breakfast">Breakfast</option>
+                <option value="lunch">Lunch</option>
+                <option value="dinner">Dinner</option>
+                <option value="snack">Snack</option>
+                <option value="other">Other</option>
+                <option value="all_day">All day (end-of-day recap)</option>
+              </select>
+            </label>
+            <label class="food-field">
+              <span>Food and drink</span>
+              <textarea id="entry-description" name="description" rows="3" maxlength="5000" required placeholder="e.g. 2 eggs, 1 slice whole-grain toast, and coffee with a splash of milk"></textarea>
+              <small>Choose “All day” to paste the whole day at once. Portions, drinks, and cooking methods make the review more useful.</small>
+            </label>
+          </div>
+          <div class="form-actions">
+            <button class="primary-button" id="save-entry" type="submit">
+              <span aria-hidden="true">＋</span> Add to my day
+            </button>
+            <button class="secondary-button" id="cancel-edit" type="button" hidden>Cancel</button>
+            <p class="form-message" id="form-message" role="status" aria-live="polite"></p>
+          </div>
+        </form>
+
+        <div class="entries-heading">
+          <h3>Food entries <span id="entry-count" class="count-bubble">0</span></h3>
+          <span>All-day recaps first</span>
+        </div>
+        <div id="entries-list" class="entries-list" aria-live="polite"></div>
+      </section>
+
+      <aside class="card review-card" aria-labelledby="review-heading">
+        <div class="review-intro">
+          <span class="review-icon" aria-hidden="true">✦</span>
+          <p class="section-kicker">DAILY CHECK-IN</p>
+          <h2 id="review-heading">Did I do good?</h2>
+          <p>Jev assesses your log against the Good Plate nutrition guide. A separate AI model then explains the result and suggests practical next steps.</p>
+        </div>
+
+        <button class="review-button" id="review-button" type="button" disabled>
+          <span class="button-label">Assess my day</span>
+          <span class="button-arrow" aria-hidden="true">→</span>
+        </button>
+        <p class="review-message" id="review-message" role="status" aria-live="polite"></p>
+
+        <div id="review-placeholder" class="review-placeholder">
+          <div class="plate-illustration" aria-hidden="true">
+            <span>½<small>veggies</small></span>
+            <span>¼<small>protein</small></span>
+            <span>¼<small>high-fiber carbs</small></span>
+          </div>
+          <p>Jev makes the call from our food guide. The advice model then highlights what worked, what to notice, and realistic next steps.</p>
+        </div>
+
+        <div id="review-result" class="review-result" hidden></div>
+
+        <div class="review-note">
+          <strong>Jev decides. The model advises.</strong>
+          <p>Include water, coffee, snacks, drinks, and approximate portions so Jev has enough evidence.</p>
+        </div>
+
+        <p class="disclaimer">Educational only—not medical advice. Your clinician or registered dietitian can help with personal carbohydrate targets, glucose patterns, and medication.</p>
+      </aside>
+    </div>
+
+    <section class="guidance-strip" aria-label="General meal guidance">
+      <div>
+        <span class="guidance-number">01</span>
+        <h2>Build a balanced plate</h2>
+        <p>A common starting point is non-starchy vegetables, lean protein, and high-fiber carbohydrate in sensible portions.</p>
+      </div>
+      <div>
+        <span class="guidance-number">02</span>
+        <h2>Notice liquid carbs</h2>
+        <p>Juice, regular soda, sweet tea, and fancy coffee drinks can add carbohydrate quickly without much fullness.</p>
+      </div>
+      <div>
+        <span class="guidance-number">03</span>
+        <h2>Look for patterns</h2>
+        <p>One meal does not define your health. A complete, honest log is more useful than a “perfect” one.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Good Plate <span aria-hidden="true">·</span> Your entries stay in this Sprite’s SQLite database.</p>
+  </footer>
+
+  <template id="entry-template">
+    <article class="entry">
+      <div class="entry-time-block">
+        <time class="entry-time"></time>
+        <span class="entry-meal"></span>
+      </div>
+      <div class="entry-content">
+        <p class="entry-description"></p>
+        <div class="entry-actions">
+          <button class="edit-entry" type="button">Edit</button>
+          <button class="delete-entry" type="button">Delete</button>
+        </div>
+      </div>
+    </article>
+  </template>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "name": "Good Plate nutrition guide",
+  "version": "2026.12.1",
+  "description": "A small, editable knowledge base for general type 2 diabetes food-pattern reflection. It is not personalized medical advice.",
+  "principles": [
+    "Judge only the foods and drinks actually recorded. Never invent missing meals, ingredients, portion sizes, or nutritional values.",
+    "Consider the day as a whole rather than labeling one food or the person as good or bad.",
+    "Favor non-starchy vegetables, lean protein, high-fiber carbohydrates, minimally processed foods, and unsweetened drinks.",
+    "Both carbohydrate quality and likely total amount matter. Refined starches, sweets, and large portions of carbohydrate-rich foods are concerns, especially when repeated.",
+    "Sugar-sweetened drinks such as regular soda, sweet tea, juice, and sweetened coffee drinks are meaningful concerns because they can add carbohydrate quickly without much fullness.",
+    "Whole fruit, beans, lentils, intact whole grains, nuts, and other high-fiber foods are generally more supportive than refined or sugary alternatives.",
+    "Meals combining non-starchy vegetables, protein, and a thoughtful carbohydrate portion are generally more supportive than carbohydrate-only meals or snacks.",
+    "An entry with all_day=true is a valid end-of-day recap of several eating occasions. Never criticize the user for logging at the end of the day, and do not assume everything was eaten at one time.",
+    "Assess the foods in an all-day recap normally. Do not call the log incomplete or ask for exact meal times just because the user recorded the whole day together.",
+    "Unknown portions and incomplete logs call for humility. Do not infer a full day from one entry or treat missing information as either a success or a failure.",
+    "When the evidence is sparse, mixed, or uncertain, prefer mixed over an overconfident good or needs_attention decision."
+  ],
+  "verdicts": {
+    "good": "The recorded overall pattern aligns well with the guide: mostly supportive food and drink choices, a reasonable carbohydrate pattern, and no more than a minor concern. Do not use this when the log is too sparse to judge.",
+    "mixed": "The log shows supportive choices alongside meaningful concerns, or portions and missing information make the overall pattern uncertain. Use this when a balanced assessment is more honest than a strong positive or negative one.",
+    "needs_attention": "The recorded pattern has several substantial concerns under the guide, such as repeated sugar-sweetened drinks, frequent sweets or refined carbohydrates, or very little protein and non-starchy vegetables. Use only when the log provides enough evidence."
+  }
+}
