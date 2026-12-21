@@ -72,8 +72,14 @@
             </label>
             <label class="food-field">
               <span>Food and drink</span>
-              <textarea id="entry-description" name="description" rows="3" maxlength="5000" required placeholder="e.g. 2 eggs, 1 slice whole-grain toast, and coffee with a splash of milk"></textarea>
-              <small>Choose “All day” to paste the whole day at once. Portions, drinks, and cooking methods make the review more useful.</small>
+              <span class="suggest-wrap">
+                <textarea id="entry-description" name="description" rows="3" maxlength="5000" required
+                  role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="food-suggestions"
+                  aria-describedby="food-hint" autocomplete="off"
+                  placeholder="e.g. 2 eggs, 1 slice whole-grain toast, and coffee with a splash of milk"></textarea>
+                <ul id="food-suggestions" class="suggestions" role="listbox" aria-label="Foods you have logged before" hidden></ul>
+              </span>
+              <small id="food-hint">Separate foods with commas to get suggestions from past entries (↑ ↓ to choose, Tab or Enter to add). Choose “All day” to paste the whole day at once.</small>
             </label>
           </div>
           <div class="form-actions">

@@ -7,6 +7,8 @@ The browser only talks to this app. The server calls both models through the Spr
 ## Features
 
 - Add, edit, and delete food and drink entries by day, time, and meal.
+- **Search as you type**: separate foods with commas and the app suggests items you have logged before, ranked by how well they match, how often you log them, and how recently. Use ↑/↓ to highlight, Tab or Enter to add, Esc to dismiss.
+- Entries are tidied on save (consistent Unicode, collapsed spaces, at most one blank line, no trailing commas) without changing what you wrote.
 - Choose **All day (end-of-day recap)** to paste everything at once without assigning a fake mealtime. Jev treats it as a valid recap, not a meal eaten at midnight.
 - Browse previous days and return to today.
 - Request a **Jev decision** grounded in `knowledge.json`: **Good day**, **Mixed day**, or **Room to improve**.
@@ -42,6 +44,10 @@ Environment variables:
 | `OPENROUTER_MODEL` | `openai/gpt-4o-mini` (advice) |
 | `JEV_GATEWAY_URL` | Decisions endpoint (overrides the base-derived URL) |
 | `JEV_MODEL` | `typesafe/jev-1.14` (decision) |
+
+## Food suggestions
+
+`GET /api/foods?q=<text>` returns up to 8 past food items. Each saved entry is split into items on commas, semicolons, and line breaks; bullets, list numbers, and meal labels such as `Lunch:` are dropped, so `Lunch: turkey sandwich, iced tea` yields `turkey sandwich` and `iced tea`. Items match case- and punctuation-insensitively (`whole-grain toast` = `Whole Grain Toast`), and the most recent spelling is shown. Suggestions come from your existing entries, so editing or deleting an entry updates them automatically; there is nothing extra to migrate.
 
 ## Decision and advice are separate
 

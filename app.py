@@ -11,6 +11,7 @@ import sqlite3
 import sys
 import time
 import traceback
+import unicodedata
 import urllib.error
 import urllib.request
 from contextlib import contextmanager
@@ -43,6 +44,16 @@ MEALS = {"breakfast", "lunch", "dinner", "snack", "other"}
 DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 TIME_RE = re.compile(r"^(?:[01]\d|2[0-3]):[0-5]\d$")
 ENTRY_PATH_RE = re.compile(r"^/api/entries/([1-9]\d*)$")
+MAX_SUGGESTIONS = 8
+MAX_FOOD_ITEM_LENGTH = 120
+ITEM_SPLIT_RE = re.compile(r"[\n,;]+")
+ITEM_PREFIX_RE = re.compile(
+    r"^(?:[-*\u2022\u00b7\u2013]+\s*|\d+[.)]\s+)?"
+    r"(?:(?:breakfast|brunch|lunch|dinner|supper|snacks?|dessert|drinks?|other)"
+    r"(?:\s*:\s*|\s+[-\u2013]\s+))?"
+    r"(?:and\s+|&\s*|\+\s*)?",
+    re.IGNORECASE,
+)
 
 ADVICE_INSTRUCTIONS = """You write supportive explanations and practical food advice for an adult \
 with type 2 diabetes. Jev has already made the day's assessment using the Good Plate \
@@ -185,9 +196,98 @@ def require_description(value: Any) -> str:
     value = value.strip()
     if not value:
         raise ApiError(400, "Describe what you ate.")
+    value = normalize_description(value)
+    if not value:
+        raise ApiError(400, "Describe what you ate.")
     if len(value) > 5000:
         raise ApiError(400, "Keep each food entry under 5,000 characters.")
     return value
+
+
+def normalize_description(value: str) -> str:
+    """Tidy user text without changing what it says.
+
+    Composes Unicode (NFC), unifies line endings, collapses runs of spaces and
+    tabs, trims each line, allows at most one blank line in a row, and drops
+    trailing commas or semicolons.
+    """
+    value = unicodedata.normalize("NFC", value)
+    value = value.replace("\r\n", "\n").replace("\r", "\n")
+    lines = [re.sub(r"[ \t\u00a0]+", " ", line).strip() for line in value.split("\n")]
+    value = re.sub(r"\n{3,}", "\n\n", "\n".join(lines))
+    # Drop a dangling separator, such as the ", " left after a suggestion.
+    return re.sub(r"[\s,;]+$", "", value).lstrip()
+
+
+def food_key(text: str) -> str:
+    """A search key: case-folded, punctuation-free, single-spaced."""
+    text = unicodedata.normalize("NFKC", text).casefold()
+    return " ".join(re.sub(r"[^\w\s]", " ", text).split())
+
+
+def food_items(description: str) -> list[str]:
+    """Split an entry into reusable food items.
+
+    "Lunch: chicken salad, iced tea" yields ["chicken salad", "iced tea"]:
+    items are separated by commas, semicolons, or new lines, and leading
+    bullets, list numbers, and meal labels are removed.
+    """
+    items = []
+    for piece in ITEM_SPLIT_RE.split(normalize_description(description)):
+        item = ITEM_PREFIX_RE.sub("", piece.strip(), count=1)
+        item = item.strip().rstrip(".!").strip()
+        if item and len(item) <= MAX_FOOD_ITEM_LENGTH and food_key(item):
+            items.append(item)
+    return items
+
+
+def search_foods(
+    connection: sqlite3.Connection, query: str, limit: int = MAX_SUGGESTIONS
+) -> list[dict[str, Any]]:
+    """Past food items matching what is being typed, best matches first.
+
+    Items that start with the query rank above items with a word that starts
+    with it, which rank above other substring matches (3+ characters). Ties
+    go to the most frequently, then most recently, logged item.
+    """
+    needle = food_key(query)
+    if not needle:
+        return []
+
+    foods: dict[str, dict[str, Any]] = {}
+    rows = connection.execute(
+        "SELECT description, entry_date, updated_at FROM food_entries "
+        "ORDER BY entry_date, updated_at, id"
+    )
+    for row in rows:
+        for item in food_items(row["description"]):
+            key = food_key(item)
+            food = foods.setdefault(key, {"count": 0})
+            # Later rows win, so the display text is the most recent spelling.
+            food.update(text=item, last_used=row["entry_date"])
+            food["count"] += 1
+
+    ranked = []
+    for key, food in foods.items():
+        if key == needle:
+            continue
+        if key.startswith(needle):
+            rank = 0
+        elif f" {needle}" in f" {key}":
+            rank = 1
+        elif len(needle) >= 3 and needle in key:
+            rank = 2
+        else:
+            continue
+        ranked.append((rank, -food["count"], food["last_used"], key, food))
+
+    # Sort by rank and frequency, newest first within ties.
+    ranked.sort(key=lambda item: item[2], reverse=True)
+    ranked.sort(key=lambda item: (item[0], item[1]))
+    return [
+        {"text": food["text"], "count": food["count"], "last_used": food["last_used"]}
+        for *_, food in ranked[:limit]
+    ]
 
 
 def entry_schedule(
@@ -674,6 +774,13 @@ class Handler(BaseHTTPRequestHandler):
                 query = parse_qs(urlparse(self.path).query)
                 date = require_date(query.get("date", [None])[0])
                 self.send_json(day_payload(date))
+            elif path == "/api/foods":
+                query = parse_qs(urlparse(self.path).query).get("q", [""])[0]
+                if len(query) > MAX_FOOD_ITEM_LENGTH:
+                    raise ApiError(400, "That search is too long.")
+                with database() as connection:
+                    suggestions = search_foods(connection, query)
+                self.send_json({"suggestions": suggestions})
             elif path == "/favicon.ico":
                 self.send_bytes(204, b"", "image/x-icon", cache=True)
             else:

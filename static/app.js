@@ -23,6 +23,7 @@ const elements = {
   reviewMessage: $("review-message"),
   reviewPlaceholder: $("review-placeholder"),
   reviewResult: $("review-result"),
+  suggestions: $("food-suggestions"),
 };
 
 const defaultFoodPlaceholder = elements.description.placeholder;
@@ -316,6 +317,7 @@ function resetEditor() {
   elements.time.value = currentTime();
   elements.meal.value = inferredMeal();
   toggleMealMode();
+  hideSuggestions();
   elements.saveEntry.innerHTML = '<span aria-hidden="true">＋</span> Add to my day';
   elements.cancelEdit.hidden = true;
 }
@@ -351,6 +353,7 @@ async function saveEntry(event) {
       method: editing ? "PATCH" : "POST",
       body,
     });
+    suggest.cache.clear();
     resetEditor();
     await loadDay();
     setMessage(
@@ -369,6 +372,7 @@ async function deleteEntry(entry) {
   if (!window.confirm(`Remove “${entry.description.slice(0, 100)}” from this day?`)) return;
   try {
     await api(`/api/entries/${entry.id}`, { method: "DELETE" });
+    suggest.cache.clear();
     if (state.editingId === entry.id) resetEditor();
     await loadDay();
     setMessage(elements.formMessage, "Entry removed.", "success");
@@ -411,6 +415,194 @@ function changeDate(date) {
   setMessage(elements.reviewMessage, "");
   loadDay();
 }
+
+// Search-as-you-type suggestions from foods logged before.
+// Mirrors ITEM_PREFIX_RE in app.py: bullets, list numbers, meal labels, "and".
+const ITEM_PREFIX_RE =
+  /^(?:[-*\u2022\u00b7\u2013]+\s*|\d+[.)]\s+)?(?:(?:breakfast|brunch|lunch|dinner|supper|snacks?|dessert|drinks?|other)(?:\s*:\s*|\s+[-\u2013]\s+))?(?:and\s+|&\s*|\+\s*)?/i;
+const MIN_QUERY_LENGTH = 2;
+
+const suggest = {
+  items: [],
+  active: -1,
+  start: 0,
+  end: 0,
+  timer: 0,
+  controller: null,
+  cache: new Map(),
+};
+
+// The food item being typed: text after the last comma, semicolon, or line
+// break, minus any label. Returns null unless the caret ends that item.
+function currentFragment() {
+  const textarea = elements.description;
+  if (textarea.selectionStart !== textarea.selectionEnd) return null;
+  const caret = textarea.selectionStart;
+  const before = textarea.value.slice(0, caret);
+  const itemStart =
+    Math.max(before.lastIndexOf("\n"), before.lastIndexOf(","), before.lastIndexOf(";")) + 1;
+  const raw = before.slice(itemStart);
+  const trimmed = raw.trimStart();
+  const start = itemStart + (raw.length - trimmed.length) + trimmed.match(ITEM_PREFIX_RE)[0].length;
+  const after = textarea.value.slice(caret).match(/^[^\n,;]*/)[0];
+  if (after.trim()) return null;
+  return { start, end: caret + after.length, query: textarea.value.slice(start, caret).trim() };
+}
+
+function hideSuggestions() {
+  clearTimeout(suggest.timer);
+  suggest.items = [];
+  suggest.active = -1;
+  elements.suggestions.hidden = true;
+  elements.suggestions.replaceChildren();
+  elements.description.setAttribute("aria-expanded", "false");
+  elements.description.removeAttribute("aria-activedescendant");
+}
+
+function highlightMatch(text, query) {
+  const wrapper = element("span");
+  const lower = text.toLowerCase();
+  const needle = query.toLowerCase();
+  let index = lower.search(new RegExp(`(^|\\W)${needle.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`));
+  if (index > 0 && /\W/.test(lower[index])) index += 1;
+  if (index < 0) index = lower.indexOf(needle);
+  if (index < 0) {
+    wrapper.textContent = text;
+    return wrapper;
+  }
+  wrapper.append(
+    text.slice(0, index),
+    element("mark", "", text.slice(index, index + needle.length)),
+    text.slice(index + needle.length),
+  );
+  return wrapper;
+}
+
+function showSuggestions(fragment, items) {
+  if (items.length === 0) {
+    hideSuggestions();
+    return;
+  }
+  suggest.items = items;
+  suggest.active = -1;
+  suggest.start = fragment.start;
+  suggest.end = fragment.end;
+  elements.suggestions.replaceChildren();
+  items.forEach((item, index) => {
+    const option = element("li");
+    option.id = `food-suggestion-${index}`;
+    option.setAttribute("role", "option");
+    option.setAttribute("aria-selected", "false");
+    option.append(
+      highlightMatch(item.text, fragment.query),
+      element("span", "suggestion-meta", `${item.count}×`),
+    );
+    // Keep focus in the textarea so the caret position survives the click.
+    option.addEventListener("mousedown", (event) => event.preventDefault());
+    option.addEventListener("click", () => acceptSuggestion(index));
+    elements.suggestions.append(option);
+  });
+  elements.suggestions.hidden = false;
+  elements.description.setAttribute("aria-expanded", "true");
+  elements.description.removeAttribute("aria-activedescendant");
+}
+
+async function fetchSuggestions(query) {
+  suggest.controller?.abort();
+  const controller = new AbortController();
+  suggest.controller = controller;
+  try {
+    const response = await fetch(`/api/foods?q=${encodeURIComponent(query)}`, {
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+    });
+    if (!response.ok) throw new Error(`Suggestions failed (${response.status})`);
+    const { suggestions } = await response.json();
+    suggest.cache.set(query.toLowerCase(), suggestions);
+    // Show only if the user is still typing the same item.
+    const fragment = currentFragment();
+    if (
+      controller === suggest.controller &&
+      document.activeElement === elements.description &&
+      fragment?.query === query
+    ) {
+      showSuggestions(fragment, suggestions);
+    }
+  } catch {
+    if (controller === suggest.controller) hideSuggestions();
+  }
+}
+
+function updateSuggestions() {
+  clearTimeout(suggest.timer);
+  const fragment = currentFragment();
+  if (!fragment || fragment.query.length < MIN_QUERY_LENGTH) {
+    hideSuggestions();
+    return;
+  }
+  const cached = suggest.cache.get(fragment.query.toLowerCase());
+  if (cached) {
+    showSuggestions(fragment, cached);
+    return;
+  }
+  suggest.timer = setTimeout(() => fetchSuggestions(fragment.query), 120);
+}
+
+function setActiveSuggestion(index) {
+  suggest.active = index;
+  elements.suggestions.querySelectorAll("li").forEach((option, position) => {
+    option.setAttribute("aria-selected", String(position === index));
+  });
+  if (index < 0) {
+    elements.description.removeAttribute("aria-activedescendant");
+    return;
+  }
+  const option = $(`food-suggestion-${index}`);
+  elements.description.setAttribute("aria-activedescendant", option.id);
+  option.scrollIntoView({ block: "nearest" });
+}
+
+function acceptSuggestion(index) {
+  const item = suggest.items[index];
+  if (!item) return;
+  const textarea = elements.description;
+  const before = textarea.value.slice(0, suggest.start);
+  const after = textarea.value.slice(suggest.end);
+  // At the end of the text, add a separator so the next food can follow.
+  const separator = after.length === 0 ? ", " : "";
+  textarea.value = before + item.text + separator + after;
+  const caret = before.length + item.text.length + separator.length;
+  textarea.focus();
+  textarea.setSelectionRange(caret, caret);
+  hideSuggestions();
+}
+
+function handleSuggestionKeys(event) {
+  if (elements.suggestions.hidden || event.isComposing) return;
+  const count = suggest.items.length;
+  if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    let next = suggest.active + (event.key === "ArrowDown" ? 1 : -1);
+    if (next < -1) next = count - 1;
+    if (next >= count) next = -1;
+    setActiveSuggestion(next);
+  } else if (event.key === "Enter" && !event.shiftKey && suggest.active >= 0) {
+    // Plain Enter still adds a new line unless a suggestion is highlighted.
+    event.preventDefault();
+    acceptSuggestion(suggest.active);
+  } else if (event.key === "Tab" && !event.shiftKey) {
+    event.preventDefault();
+    acceptSuggestion(Math.max(suggest.active, 0));
+  } else if (event.key === "Escape") {
+    event.preventDefault();
+    hideSuggestions();
+  }
+}
+
+elements.description.addEventListener("input", updateSuggestions);
+elements.description.addEventListener("click", updateSuggestions);
+elements.description.addEventListener("keydown", handleSuggestionKeys);
+elements.description.addEventListener("blur", () => setTimeout(hideSuggestions, 100));
 
 elements.form.addEventListener("submit", saveEntry);
 elements.meal.addEventListener("change", toggleMealMode);

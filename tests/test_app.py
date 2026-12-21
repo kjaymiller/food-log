@@ -235,6 +235,74 @@ class GoodPlateTests(unittest.TestCase):
             )
         self.assertTrue(app.day_payload("2026-12-20")["review_stale"])
 
+    def test_description_is_normalized_without_changing_meaning(self) -> None:
+        self.assertEqual(
+            app.require_description("  Eggs\t\tand  toast \r\n\r\n\r\n\r\nCoffee  "),
+            "Eggs and toast\n\nCoffee",
+        )
+        self.assertEqual(app.require_description("cafe\u0301"), "caf\u00e9")
+        self.assertEqual(app.require_description("eggs, toast, "), "eggs, toast")
+        with self.assertRaises(app.ApiError):
+            app.require_description("\u00a0\r\n\t")
+
+    def test_food_items_split_lists_and_strip_labels(self) -> None:
+        recap = (
+            "Breakfast: 2 eggs, whole-grain toast\n"
+            "Lunch - chicken salad; iced tea.\n"
+            "- apple and peanut butter\n"
+            "3) lunch-meat sandwich\n"
+            "Dinner: salmon\n  and rice"
+        )
+        self.assertEqual(
+            app.food_items(recap),
+            [
+                "2 eggs",
+                "whole-grain toast",
+                "chicken salad",
+                "iced tea",
+                "apple and peanut butter",
+                "lunch-meat sandwich",
+                "salmon",
+                "rice",
+            ],
+        )
+
+    def test_food_key_ignores_case_and_punctuation(self) -> None:
+        self.assertEqual(app.food_key("Whole-Grain  TOAST!"), "whole grain toast")
+
+    def test_search_ranks_prefix_frequency_and_recency(self) -> None:
+        self.add_entry(date="2026-12-01", description="Oatmeal with berries, black coffee")
+        self.add_entry(date="2026-12-02", description="Black coffee, oatmeal with berries")
+        self.add_entry(date="2026-12-03", description="Iced coffee; Oat milk latte")
+        self.add_entry(date="2026-12-04", description="Breakfast: oatmeal WITH berries")
+        with app.database() as connection:
+            results = app.search_foods(connection, "oat")
+            texts = [item["text"] for item in results]
+            # Starts-with matches first, most frequent first.
+            self.assertEqual(texts, ["oatmeal WITH berries", "Oat milk latte"])
+            self.assertEqual(results[0]["count"], 3)
+            self.assertEqual(results[0]["last_used"], "2026-12-04")
+
+            # Word-prefix matches follow; frequency breaks ties.
+            self.assertEqual(
+                [item["text"] for item in app.search_foods(connection, "coffee")],
+                ["Black coffee", "Iced coffee"],
+            )
+            # Substring matches need at least three characters.
+            self.assertEqual(app.search_foods(connection, "ea"), [])
+            self.assertEqual(
+                [item["text"] for item in app.search_foods(connection, "eal")],
+                ["oatmeal WITH berries"],
+            )
+            # An exact match is not suggested back, and blank queries return nothing.
+            self.assertEqual(app.search_foods(connection, "iced coffee"), [])
+            self.assertEqual(app.search_foods(connection, "  !! "), [])
+
+    def test_search_respects_limit(self) -> None:
+        self.add_entry(description=", ".join(f"tea {n}" for n in range(20)))
+        with app.database() as connection:
+            self.assertEqual(len(app.search_foods(connection, "tea")), app.MAX_SUGGESTIONS)
+
     def test_empty_day_cannot_be_reviewed(self) -> None:
         with self.assertRaises(app.ApiError) as caught:
             app.create_review("2026-12-20")

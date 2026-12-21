@@ -337,6 +337,58 @@ main {
   grid-column: 1 / -1;
 }
 
+.suggest-wrap {
+  position: relative;
+  display: block;
+}
+
+.suggestions {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 260px;
+  overflow-y: auto;
+  margin: 0;
+  padding: 5px;
+  list-style: none;
+  background: var(--paper);
+  border: 1px solid #d8ddd5;
+  border-radius: 12px;
+  box-shadow: var(--shadow), 0 4px 14px rgba(30, 54, 45, 0.08);
+}
+
+.suggestions li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  color: var(--ink);
+  font-size: 0.9rem;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.suggestions li:hover,
+.suggestions li[aria-selected="true"] {
+  background: var(--green-soft);
+}
+
+.suggestions mark {
+  background: none;
+  color: var(--forest);
+  font-weight: 700;
+}
+
+.suggestion-meta {
+  flex-shrink: 0;
+  color: var(--muted);
+  font-size: 0.72rem;
+}
+
 .food-field small {
   color: var(--muted);
   font-size: 0.7rem;
